@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { Customer, DeliveryChallan, Invoice, Payment, RoughChallan, ShopConfig, StockInRecord } from '../types';
 import { formatMoney, formatQty, inWords, formatDateBangla, formatDateTimeBangla } from '../utils/numberWords';
 import { Printer, X, Truck, CheckCircle2 } from 'lucide-react';
@@ -58,43 +58,98 @@ const MoccaTilesLogo: React.FC = () => (
   </div>
 );
 
-// Circular DUE / PAID Rubber Seal Stamp matching invoice reference image
-const DuePaidStamp: React.FC<{ isPaid: boolean }> = ({ isPaid }) => {
+// Circular DUE / PAID Rubber Seal Stamp matching invoice reference images
+const DuePaidStamp: React.FC<{ isPaid: boolean; dueAmount?: number; shopName?: string }> = ({
+  isPaid,
+  dueAmount = 0,
+  shopName,
+}) => {
+  const uid = useId().replace(/:/g, '');
+  const topCurveId = `stamp-top-${uid}`;
+  const bottomCurveId = `stamp-bottom-${uid}`;
   const color = isPaid ? '#15803d' : '#b91c1c';
-  const label = isPaid ? 'PAID' : 'DUE';
+  const displayShopName = (shopName || 'রিমন টাইলস এন্ড স্যানিটারি').trim();
+  const hasBengali = /[\u0980-\u09FF]/.test(displayShopName);
+  const topFontSize = displayShopName.length > 28 ? 6.4 : displayShopName.length > 20 ? 7.2 : 8;
+  const formattedDue = `৳ ${formatAmountCommas(Math.max(0, dueAmount))}`;
+  const dueFontSize = formattedDue.length > 13 ? 8.2 : formattedDue.length > 10 ? 9.2 : 10;
 
   return (
-    <div className="select-none pointer-events-none transform -rotate-6 inline-block">
-      <svg width="105" height="105" viewBox="0 0 120 120">
+    <div className="select-none pointer-events-none transform -rotate-8 inline-block">
+      <svg width="108" height="108" viewBox="0 0 120 120" aria-label={isPaid ? 'PAID Stamp' : 'DUE Stamp'}>
         <defs>
-          <path id="topCurve" d="M 18,60 A 42,42 0 0,1 102,60" fill="none" />
-          <path id="bottomCurve" d="M 102,60 A 42,42 0 0,1 18,60" fill="none" />
+          <path id={topCurveId} d="M 19,60 A 41,41 0 0,1 101,60" fill="none" />
+          <path id={bottomCurveId} d="M 101,60 A 41,41 0 0,1 19,60" fill="none" />
         </defs>
-        {/* Outer dashed circle */}
-        <circle cx="60" cy="60" r="56" fill="none" stroke={color} strokeWidth="3" strokeDasharray="3 2" opacity="0.85" />
-        <circle cx="60" cy="60" r="51" fill="none" stroke={color} strokeWidth="1.8" />
-        <circle cx="60" cy="60" r="33" fill="none" stroke={color} strokeWidth="1.2" />
 
-        {/* Curved text */}
-        <text fontSize="8.5" fontWeight="bold" fill={color} letterSpacing="0.8">
-          <textPath href="#topCurve" startOffset="50%" textAnchor="middle">
-            Noor Tiles &amp; Fittings
+        {/* Concentric stamp rings */}
+        <circle cx="60" cy="60" r="56" fill="none" stroke={color} strokeWidth="3.2" strokeDasharray="2.5 2" opacity="0.9" />
+        <circle cx="60" cy="60" r="50.5" fill="none" stroke={color} strokeWidth="1.6" />
+        <circle cx="60" cy="60" r="33.5" fill="none" stroke={color} strokeWidth="1.2" />
+
+        {/* Curved Shop Name (top) & Thank You (bottom) */}
+        <text
+          fontSize={topFontSize}
+          fontWeight="bold"
+          fill={color}
+          letterSpacing={hasBengali ? '0' : '0.4'}
+          fontFamily={hasBengali ? "'Hind Siliguri', sans-serif" : 'Arial, sans-serif'}
+        >
+          <textPath href={`#${topCurveId}`} startOffset="50%" textAnchor="middle">
+            {displayShopName}
           </textPath>
         </text>
-        <text fontSize="8" fontWeight="bold" fill={color} letterSpacing="1">
-          <textPath href="#bottomCurve" startOffset="50%" textAnchor="middle">
+        <text fontSize="8" fontWeight="bold" fill={color} letterSpacing="0.8" fontFamily="Arial, sans-serif">
+          <textPath href={`#${bottomCurveId}`} startOffset="50%" textAnchor="middle">
             ★ Thank You ★
           </textPath>
         </text>
 
-        {/* Center Mini House */}
-        <polygon points="60,37 46,47 74,47" fill="none" stroke={color} strokeWidth="1.5" />
-        
         {/* Center Banner */}
-        <rect x="25" y="49" width="70" height="22" rx="3" fill={color} />
-        <text x="60" y="65" textAnchor="middle" fontSize="15" fontWeight="900" fill="#ffffff" fontFamily="sans-serif" letterSpacing="1.5">
-          {label}
-        </text>
+        {isPaid ? (
+          <>
+            <rect x="17" y="47" width="86" height="26" rx="4" fill={color} stroke="#ffffff" strokeWidth="1.5" />
+            <text
+              x="60"
+              y="65.5"
+              textAnchor="middle"
+              fontSize="16"
+              fontWeight="900"
+              fill="#ffffff"
+              fontFamily="Arial, Helvetica, sans-serif"
+              letterSpacing="1.8"
+            >
+              PAID
+            </text>
+          </>
+        ) : (
+          <>
+            <rect x="17" y="41" width="86" height="38" rx="4" fill={color} stroke="#ffffff" strokeWidth="1.5" />
+            <text
+              x="60"
+              y="57.5"
+              textAnchor="middle"
+              fontSize="15"
+              fontWeight="900"
+              fill="#ffffff"
+              fontFamily="Arial, Helvetica, sans-serif"
+              letterSpacing="1.5"
+            >
+              DUE
+            </text>
+            <text
+              x="60"
+              y="72"
+              textAnchor="middle"
+              fontSize={dueFontSize}
+              fontWeight="800"
+              fill="#ffffff"
+              fontFamily="'Hind Siliguri', Arial, sans-serif"
+            >
+              {formattedDue}
+            </text>
+          </>
+        )}
       </svg>
     </div>
   );
@@ -173,7 +228,9 @@ export const PrintModal: React.FC<PrintModalProps> = ({
   };
 
   const totals = invoice ? StorageService.getInvoiceTotals(invoice) : null;
-  const isPaid = totals ? totals.due <= 0 && totals.net > 0 : false;
+  const isPaid = totals
+    ? totals.due <= 0.005 && (totals.lineSum > 0 || totals.net > 0 || totals.paid > 0)
+    : false;
 
   // If type is delivery_challan or challan for a specific invoice, find split delivery info
   const deliveryStatus = invoice ? StorageService.getInvoiceDeliveryStatus(invoice.no) : null;
@@ -450,12 +507,19 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                           </div>
                         </div>
 
-                        {/* Special Bengali Notice from shop config */}
-                        <div className="text-xs text-slate-900 leading-snug font-medium mb-3">
-                          <div className="font-bold">বিশেষ দ্র:</div>
-                          <div className="whitespace-pre-line">
-                            {shop.note || 'চায়না, ভেজা, সিমেন্ট লাগানো টাইলস ফেরত যোগ্য নয়।\nঅবশ্যই ২ মাসের ভিতর টাইলস ফেরত দিতে হবে।'}
+                        {/* Special Bengali Notice + DUE / PAID Seal Stamp */}
+                        <div className="flex items-center justify-between gap-3 mb-2">
+                          <div className="text-xs text-slate-900 leading-snug font-medium flex-1">
+                            <div className="font-bold">বিশেষ দ্র:</div>
+                            <div className="whitespace-pre-line">
+                              {shop.note || 'চায়না, ভেজা, সিমেন্ট লাগানো টাইলস ফেরত যোগ্য নয়।\nঅবশ্যই ২ মাসের ভিতর টাইলস ফেরত দিতে হবে।'}
+                            </div>
                           </div>
+                          {(totals.lineSum > 0 || totals.net > 0 || totals.paid > 0 || totals.due > 0) && (
+                            <div className="shrink-0 pr-1">
+                              <DuePaidStamp isPaid={isPaid} dueAmount={totals.due} shopName={shop.name} />
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
