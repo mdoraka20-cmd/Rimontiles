@@ -108,7 +108,8 @@
         "date": { "type": "string", "description": "Transaction date" },
         "isIncome": { "type": "boolean", "description": "True for income, false for expense" },
         "head": { "type": "string", "description": "Income or expense category / head" },
-        "amount": { "type": "number", "description": "Amount in Taka" }
+        "amount": { "type": "number", "description": "Amount in Taka" },
+        "accountId": { "type": "string", "description": "Linked account ID for cash/bank/owner tracking" }
       },
       "required": ["id", "head", "amount"]
     },
@@ -235,6 +236,64 @@
         "error": { "type": "string", "description": "Failure reason if failed or blocked" }
       },
       "required": ["id", "phone", "message", "status"]
+    },
+    "AccountItem": {
+      "title": "AccountItem",
+      "description": "Cash, Bank, bKash, or Owner money account",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique account identifier" },
+        "name": { "type": "string", "description": "Account display name" },
+        "type": { "type": "string", "description": "Account type: cash, bank, mobile_banking, owner, other" },
+        "holderName": { "type": "string", "description": "Owner or holder name" },
+        "accountNumber": { "type": "string", "description": "Optional bank or wallet number" },
+        "linkedMethod": { "type": "string", "description": "Linked Pay Receipt method name" },
+        "openingBalance": { "type": "number", "description": "Opening balance" },
+        "note": { "type": "string", "description": "Account notes" },
+        "isSystem": { "type": "boolean", "description": "Whether built-in system account" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" }
+      },
+      "required": ["id", "name", "type"]
+    },
+    "AccountMovement": {
+      "title": "AccountMovement",
+      "description": "Account transfer, deposit, or withdrawal entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number", "description": "Movement ID" },
+        "date": { "type": "string", "description": "Transaction timestamp" },
+        "type": { "type": "string", "description": "transfer, deposit, or withdraw" },
+        "fromAccountId": { "type": "string", "description": "Source account ID" },
+        "fromAccountName": { "type": "string", "description": "Source account name" },
+        "toAccountId": { "type": "string", "description": "Destination account ID" },
+        "toAccountName": { "type": "string", "description": "Destination account name" },
+        "amount": { "type": "number", "description": "Amount transferred or adjusted" },
+        "reference": { "type": "string", "description": "Reference number" },
+        "note": { "type": "string", "description": "Transaction remarks" },
+        "createdBy": { "type": "string", "description": "Creator user name" }
+      },
+      "required": ["id", "type", "amount"]
+    },
+    "RoughChallan": {
+      "title": "RoughChallan",
+      "description": "Non-stock estimate / rough challan slip with random number",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number", "description": "Internal rough challan ID" },
+        "roughNo": { "type": "string", "description": "Random rough challan number" },
+        "date": { "type": "string", "description": "Date and time" },
+        "custName": { "type": "string", "description": "Party or customer name" },
+        "phone": { "type": "string", "description": "Contact phone" },
+        "address": { "type": "string", "description": "Address" },
+        "note": { "type": "string", "description": "Challan note" },
+        "items": { "type": "array", "description": "Rough challan line items" },
+        "totalBox": { "type": "number", "description": "Total boxes" },
+        "totalPiece": { "type": "number", "description": "Total pieces" },
+        "totalSft": { "type": "number", "description": "Total SFT" },
+        "totalAmount": { "type": "number", "description": "Estimated total value" },
+        "createdBy": { "type": "string", "description": "Created by user" }
+      },
+      "required": ["id", "roughNo", "items"]
     }
   },
   "firestore": {
@@ -285,6 +344,18 @@
     "/smsLogs/{logId}": {
       "schema": "SmsLog",
       "description": "SMS send history, delivery reports, failure reasons, and cost tracking"
+    },
+    "/accounts/{accountId}": {
+      "schema": "AccountItem",
+      "description": "Cash, Bank, bKash, and Owner money accounts"
+    },
+    "/accountMovements/{movementId}": {
+      "schema": "AccountMovement",
+      "description": "Transfers, deposits, and withdrawals across accounts"
+    },
+    "/roughChallans/{challanId}": {
+      "schema": "RoughChallan",
+      "description": "Rough estimate challans that do not affect live stock"
     }
   }
 }

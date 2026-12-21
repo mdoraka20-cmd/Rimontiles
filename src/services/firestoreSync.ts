@@ -25,6 +25,9 @@ import {
   ContactsInfo,
   SmsGatewaySettings,
   SmsLog,
+  AccountItem,
+  AccountMovement,
+  RoughChallan,
 } from '../types';
 import {
   StorageService,
@@ -32,6 +35,7 @@ import {
   defaultContactsInfo,
   defaultSmsSettings,
 } from './storage';
+import { defaultAccounts } from '../utils/accountUtils';
 
 // Recursively strip undefined properties so Firestore setDoc/batch.set never throws
 function sanitizeForFirestore<T>(val: T): T {
@@ -76,6 +80,9 @@ export class FirestoreSyncService {
     onContactsUpdate?: (contacts: ContactsInfo) => void;
     onSmsLogsUpdate?: (logs: SmsLog[]) => void;
     onSmsSettingsUpdate?: (settings: SmsGatewaySettings) => void;
+    onAccountsUpdate?: (accounts: AccountItem[]) => void;
+    onAccountMovementsUpdate?: (movements: AccountMovement[]) => void;
+    onRoughChallansUpdate?: (challans: RoughChallan[]) => void;
   }) {
     if (this.isInitialized) return;
     this.isInitialized = true;
@@ -343,6 +350,56 @@ export class FirestoreSyncService {
           }
         },
         (error) => handleFirestoreError(error, OperationType.GET, `${metaPath}/sms_settings`)
+      );
+
+      // 16. Account Manager Accounts Listener
+      const accPath = 'accounts';
+      onSnapshot(
+        collection(db, accPath),
+        (snap) => {
+          const cloudList: AccountItem[] = [];
+          snap.forEach((d) => cloudList.push(d.data() as AccountItem));
+          const merged = StorageService.mergeWithDefaultAccounts(cloudList);
+          merged.sort((a, b) => {
+            if (a.isSystem && !b.isSystem) return -1;
+            if (!a.isSystem && b.isSystem) return 1;
+            return a.id.localeCompare(b.id);
+          });
+          StorageService.saveAccounts(merged);
+          if (callbacks.onAccountsUpdate) callbacks.onAccountsUpdate(merged);
+          StorageService.notifyUpdate();
+        },
+        (error) => handleFirestoreError(error, OperationType.LIST, accPath)
+      );
+
+      // 17. Account Movements (Transfers / Deposits / Withdrawals) Listener
+      const movPath = 'accountMovements';
+      onSnapshot(
+        collection(db, movPath),
+        (snap) => {
+          const movs: AccountMovement[] = [];
+          snap.forEach((d) => movs.push(d.data() as AccountMovement));
+          movs.sort((a, b) => b.id - a.id);
+          StorageService.saveAccountMovements(movs);
+          if (callbacks.onAccountMovementsUpdate) callbacks.onAccountMovementsUpdate(movs);
+          StorageService.notifyUpdate();
+        },
+        (error) => handleFirestoreError(error, OperationType.LIST, movPath)
+      );
+
+      // 18. Rough Challans Listener
+      const roughPath = 'roughChallans';
+      onSnapshot(
+        collection(db, roughPath),
+        (snap) => {
+          const roughs: RoughChallan[] = [];
+          snap.forEach((d) => roughs.push(d.data() as RoughChallan));
+          roughs.sort((a, b) => b.id - a.id);
+          StorageService.saveRoughChallans(roughs);
+          if (callbacks.onRoughChallansUpdate) callbacks.onRoughChallansUpdate(roughs);
+          StorageService.notifyUpdate();
+        },
+        (error) => handleFirestoreError(error, OperationType.LIST, roughPath)
       );
     };
 
@@ -852,6 +909,99 @@ export class FirestoreSyncService {
     }
   }
 
+  // ================= ACCOUNT MANAGER SYNC =================
+  static async syncSaveAccount(account: AccountItem) {
+    const accounts = StorageService.getAccounts();
+    const idx = accounts.findIndex((a) => a.id === account.id);
+    if (idx >= 0) accounts[idx] = account;
+    else accounts.push(account);
+    StorageService.saveAccounts(accounts);
+    StorageService.notifyUpdate();
+
+    const path = `accounts/${account.id}`;
+    try {
+      await setDoc(doc(db, 'accounts', account.id), sanitizeForFirestore(account));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+    }
+  }
+
+  static async syncDeleteAccount(id: string) {
+    const target = StorageService.getAccounts().find((a) => a.id === id);
+    if (target?.isSystem) return;
+    const remaining = StorageService.getAccounts().filter((a) => a.id !== id);
+    StorageService.saveAccounts(remaining);
+    StorageService.notifyUpdate();
+
+    const path = `accounts/${id}`;
+    try {
+      await deleteDoc(doc(db, 'accounts', id));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, path);
+    }
+  }
+
+  static async syncSaveAccountMovement(movement: AccountMovement) {
+    const list = StorageService.getAccountMovements();
+    const idx = list.findIndex((m) => m.id === movement.id);
+    if (idx >= 0) list[idx] = movement;
+    else list.unshift(movement);
+    list.sort((a, b) => b.id - a.id);
+    StorageService.saveAccountMovements(list);
+    StorageService.notifyUpdate();
+
+    const path = `accountMovements/${movement.id}`;
+    try {
+      await setDoc(doc(db, 'accountMovements', String(movement.id)), sanitizeForFirestore(movement));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+    }
+  }
+
+  static async syncDeleteAccountMovement(id: number) {
+    const remaining = StorageService.getAccountMovements().filter((m) => m.id !== id);
+    StorageService.saveAccountMovements(remaining);
+    StorageService.notifyUpdate();
+
+    const path = `accountMovements/${id}`;
+    try {
+      await deleteDoc(doc(db, 'accountMovements', String(id)));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, path);
+    }
+  }
+
+  // ================= ROUGH CHALLAN SYNC =================
+  static async syncSaveRoughChallan(challan: RoughChallan) {
+    const list = StorageService.getRoughChallans();
+    const idx = list.findIndex((c) => c.id === challan.id);
+    if (idx >= 0) list[idx] = challan;
+    else list.unshift(challan);
+    list.sort((a, b) => b.id - a.id);
+    StorageService.saveRoughChallans(list);
+    StorageService.notifyUpdate();
+
+    const path = `roughChallans/${challan.id}`;
+    try {
+      await setDoc(doc(db, 'roughChallans', String(challan.id)), sanitizeForFirestore(challan));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+    }
+  }
+
+  static async syncDeleteRoughChallan(id: number) {
+    const remaining = StorageService.getRoughChallans().filter((c) => c.id !== id);
+    StorageService.saveRoughChallans(remaining);
+    StorageService.notifyUpdate();
+
+    const path = `roughChallans/${id}`;
+    try {
+      await deleteDoc(doc(db, 'roughChallans', String(id)));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, path);
+    }
+  }
+
   // Delete all documents inside a Firestore collection in chunks
   private static async deleteCollectionDocs(colName: string) {
     const snap = await getDocs(collection(db, colName));
@@ -880,6 +1030,9 @@ export class FirestoreSyncService {
       'products',
       'dealers',
       'smsLogs',
+      'accounts',
+      'accountMovements',
+      'roughChallans',
     ];
     const toWipe = wipeAll ? allTargets : targets.filter((t) => allTargets.includes(t));
 
@@ -942,6 +1095,13 @@ export class FirestoreSyncService {
       if (Array.isArray(data.smsLogs)) await writeChunked('smsLogs', data.smsLogs, (l) => String(l.id));
       if (data.smsSettings) {
         await setDoc(doc(db, 'metadata', 'sms_settings'), sanitizeForFirestore(StorageService.getSmsSettings()));
+      }
+      if (Array.isArray(data.accounts)) await writeChunked('accounts', data.accounts, (a) => String(a.id));
+      if (Array.isArray(data.accountMovements)) {
+        await writeChunked('accountMovements', data.accountMovements, (m) => String(m.id));
+      }
+      if (Array.isArray(data.roughChallans)) {
+        await writeChunked('roughChallans', data.roughChallans, (c) => String(c.id));
       }
       return true;
     } catch (err) {
@@ -1028,6 +1188,11 @@ export class FirestoreSyncService {
             bootstrapped: true,
           })
         );
+
+        // Default Accounts
+        for (const acc of defaultAccounts) {
+          batch.set(doc(db, 'accounts', acc.id), sanitizeForFirestore(acc));
+        }
 
         await batch.commit();
         console.log('Bootstrap to Cloud Firestore completed successfully!');

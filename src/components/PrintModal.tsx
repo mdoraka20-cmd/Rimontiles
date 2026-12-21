@@ -1,16 +1,17 @@
 import React, { useRef, useState } from 'react';
-import { Customer, DeliveryChallan, Invoice, Payment, ShopConfig, StockInRecord } from '../types';
+import { Customer, DeliveryChallan, Invoice, Payment, RoughChallan, ShopConfig, StockInRecord } from '../types';
 import { formatMoney, formatQty, inWords, formatDateBangla, formatDateTimeBangla } from '../utils/numberWords';
 import { Printer, X, Truck, CheckCircle2 } from 'lucide-react';
 import { StorageService } from '../services/storage';
 import { printHtmlContent } from '../utils/printHelper';
 
 interface PrintModalProps {
-  type: 'invoice' | 'challan' | 'receipt' | 'report' | 'delivery_challan' | 'stock_in';
+  type: 'invoice' | 'challan' | 'receipt' | 'report' | 'delivery_challan' | 'stock_in' | 'rough_challan';
   invoice?: Invoice;
   payment?: Payment;
   deliveryChallan?: DeliveryChallan;
   stockInRecord?: StockInRecord;
+  roughChallan?: RoughChallan;
   reportData?: {
     title: string;
     period: string;
@@ -140,6 +141,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
   payment,
   deliveryChallan,
   stockInRecord,
+  roughChallan,
   reportData,
   shop,
   onClose,
@@ -154,6 +156,8 @@ export const PrintModal: React.FC<PrintModalProps> = ({
       ? `Challan_${invoice?.no || ''}`
       : type === 'delivery_challan'
       ? `DeliveryChallan_${deliveryChallan?.challanNo || ''}`
+      : type === 'rough_challan'
+      ? `RoughChallan_${roughChallan?.roughNo || ''}`
       : type === 'stock_in'
       ? `StockIn_${stockInRecord?.id || ''}`
       : type === 'receipt'
@@ -188,6 +192,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                 (deliveryChallan?.outType === 'manual' || deliveryChallan?.invoiceNo === 0
                   ? `ম্যানুয়াল স্টক আউট স্লিপ (${deliveryChallan?.manualRefNo || deliveryChallan?.challanNo})`
                   : `ডেলিভারি ট্রিপ চালান (${deliveryChallan?.challanNo})`)}
+              {type === 'rough_challan' && `রাফ চালান প্রিভিউ (${roughChallan?.roughNo || ''})`}
               {type === 'stock_in' && `স্টক ইন / ভেন্ডর চালান রিসিট (#${stockInRecord?.id})`}
               {type === 'receipt' && `টাকা জমার রশিদ প্রিভিউ (Money Receipt #${payment?.id})`}
               {type === 'report' && `রিপোর্ট প্রিন্ট প্রিভিউ (${reportData?.title})`}
@@ -783,6 +788,118 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                   </div>
                   <div className="border-t border-dashed border-slate-400 w-44 text-center pt-1.5">
                     অনুমোদিত স্বাক্ষর (Authorised)
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ========== ROUGH CHALLAN (NON-STOCK ESTIMATE) ========== */}
+            {type === 'rough_challan' && roughChallan && (
+              <div>
+                <div className="flex justify-between items-start gap-4 mb-4 text-xs">
+                  <div className="space-y-1 border border-slate-300 rounded p-2.5 w-1/2 bg-slate-50/50">
+                    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-wider">
+                      ক্রেতা / পার্টি (Rough Estimate For)
+                    </p>
+                    <p className="font-bold text-slate-900 text-sm">{roughChallan.custName}</p>
+                    {roughChallan.address && <p className="text-slate-700">ঠিকানা: {roughChallan.address}</p>}
+                    {roughChallan.phone && <p className="text-slate-700">মোবাইল: {roughChallan.phone}</p>}
+                  </div>
+
+                  <div className="space-y-1 border border-slate-300 rounded p-2.5 w-1/2 text-right bg-slate-50/50">
+                    <div className="inline-block bg-amber-700 text-white font-bold text-base px-3 py-0.5 rounded uppercase tracking-wider">
+                      ROUGH CHALLAN (রাফ চালান)
+                    </div>
+                    <p className="font-semibold text-slate-800">
+                      Rough No:{' '}
+                      <span className="font-mono font-bold text-base text-amber-900">
+                        {roughChallan.roughNo}
+                      </span>
+                    </p>
+                    <p className="text-slate-600 font-medium">
+                      তারিখ: {formatDateTimeBangla(roughChallan.date)}
+                    </p>
+                    <p className="text-[11px] font-semibold text-amber-800">
+                      * আনুমানিক রাফ হিসাব (স্টক ও বকেয়ায় প্রভাব নেই)
+                    </p>
+                  </div>
+                </div>
+
+                <table className="w-full text-xs border-collapse border border-slate-400 mb-4">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-800 border-b border-slate-400 font-bold">
+                      <th className="border border-slate-400 p-1.5 w-8 text-center">SL</th>
+                      <th className="border border-slate-400 p-1.5 w-24 text-left">কোড</th>
+                      <th className="border border-slate-400 p-1.5 text-left">পণ্যের নাম (Product)</th>
+                      <th className="border border-slate-400 p-1.5 text-center w-20">মাপ (Dim)</th>
+                      <th className="border border-slate-400 p-1.5 text-center w-14">Box</th>
+                      <th className="border border-slate-400 p-1.5 text-center w-14">Piece</th>
+                      <th className="border border-slate-400 p-1.5 text-right w-18">SFT</th>
+                      <th className="border border-slate-400 p-1.5 text-right w-20">দর</th>
+                      <th className="border border-slate-400 p-1.5 text-right w-24">মোট (৳)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {roughChallan.items.map((it, idx) => (
+                      <tr key={idx} className="border-b border-slate-300">
+                        <td className="border border-slate-300 p-1.5 text-center font-mono">{idx + 1}</td>
+                        <td className="border border-slate-300 p-1.5 font-mono font-semibold">{it.code || '—'}</td>
+                        <td className="border border-slate-300 p-1.5 font-medium">{it.name}</td>
+                        <td className="border border-slate-300 p-1.5 text-center font-mono text-[11px]">{it.dim}</td>
+                        <td className="border border-slate-300 p-1.5 text-center font-mono font-bold">
+                          {formatQty(it.box)}
+                        </td>
+                        <td className="border border-slate-300 p-1.5 text-center font-mono font-bold">
+                          {formatQty(it.piece)}
+                        </td>
+                        <td className="border border-slate-300 p-1.5 text-right font-mono font-semibold text-blue-800">
+                          {(it.isTile ? it.sft : it.piece).toFixed(2)}
+                        </td>
+                        <td className="border border-slate-300 p-1.5 text-right font-mono">
+                          {formatMoney(it.unit)}
+                        </td>
+                        <td className="border border-slate-300 p-1.5 text-right font-mono font-bold text-emerald-900">
+                          {formatMoney(it.total)}
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="bg-slate-100 font-bold border-t-2 border-slate-400">
+                      <td colSpan={4} className="border border-slate-400 p-1.5 text-right">
+                        সর্বমোট (Total) =
+                      </td>
+                      <td className="border border-slate-400 p-1.5 text-center font-mono">
+                        {formatQty(roughChallan.totalBox)}
+                      </td>
+                      <td className="border border-slate-400 p-1.5 text-center font-mono">
+                        {formatQty(roughChallan.totalPiece)}
+                      </td>
+                      <td className="border border-slate-400 p-1.5 text-right font-mono text-blue-900">
+                        {(roughChallan.totalSft || 0).toFixed(2)}
+                      </td>
+                      <td className="border border-slate-400 p-1.5"></td>
+                      <td className="border border-slate-400 p-1.5 text-right font-mono text-emerald-900">
+                        ৳ {formatMoney(roughChallan.totalAmount)}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                {roughChallan.note && (
+                  <div className="border border-slate-300 rounded p-2 text-xs bg-slate-50 mb-4">
+                    <span className="font-bold text-slate-700">নোট: </span>
+                    <span className="text-slate-800">{roughChallan.note}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-3 gap-4 mt-16 pt-3 text-center text-xs font-semibold text-slate-700">
+                  <div className="border-t border-dashed border-slate-400 pt-1.5">
+                    ক্রেতার স্বাক্ষর
+                  </div>
+                  <div className="border-t border-dashed border-slate-400 pt-1.5">
+                    প্রস্তুতকারী ({roughChallan.createdBy})
+                  </div>
+                  <div className="border-t border-dashed border-slate-400 pt-1.5">
+                    অনুমোদিত স্বাক্ষর
                   </div>
                 </div>
               </div>

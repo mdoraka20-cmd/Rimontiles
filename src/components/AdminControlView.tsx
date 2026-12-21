@@ -692,6 +692,9 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
     { key: 'customers', label: 'গ্রাহক তালিকা (Customers)', count: customers.length, desc: 'সকল কাস্টমার প্রোফাইল' },
     { key: 'products', label: 'পণ্য ও স্টক (Products)', count: (propProducts || StorageService.getProducts()).length, desc: 'সকল পণ্য ক্যাটালগ ও স্টক' },
     { key: 'dealers', label: 'ডিলার মাস্টার (Dealers)', count: dealers.length, desc: 'সংরক্ষিত ডিল ও রেফারেন্স তালিকা' },
+    { key: 'accounts', label: 'কাস্টম একাউন্টস (Accounts)', count: StorageService.getAccounts().length, desc: 'একাউন্ট ম্যানেজার ও মালিক একাউন্ট তালিকা' },
+    { key: 'accountMovements', label: 'একাউন্ট ট্রান্সফার লগ (Fund Transfers)', count: StorageService.getAccountMovements().length, desc: 'ট্রান্সফার, জমা ও উত্তোলন ইতিহাস' },
+    { key: 'roughChallans', label: 'রাফ চালান রেকর্ড (Rough Challans)', count: StorageService.getRoughChallans().length, desc: 'নন-স্টক রাফ চালান তালিকা' },
     { key: 'smsLogs', label: 'SMS ইতিহাস ও রিপোর্ট (SMS Logs)', count: StorageService.getSmsLogs().length, desc: 'পাঠানো SMS লগ, ডেলিভারি রিপোর্ট ও খরচ' },
   ];
 
@@ -1330,6 +1333,20 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
                       className="w-4 h-4 mt-0.5 accent-emerald-600 cursor-pointer"
                     />
                   </label>
+
+                  {/* canAccessRoughChallan */}
+                  <label className="flex items-start justify-between gap-2 p-2 rounded hover:bg-slate-50 cursor-pointer border border-transparent hover:border-slate-200 transition">
+                    <div>
+                      <div className="font-bold text-amber-800">রাফ চালান (Rough Challan)</div>
+                      <div className="text-[11px] text-slate-500">স্টক ছাড়া রাফ চালান তৈরি ও রিপোর্ট প্রিন্ট করা</div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={staffPerms.canAccessRoughChallan !== false}
+                      onChange={() => handleTogglePerm('canAccessRoughChallan')}
+                      className="w-4 h-4 mt-0.5 accent-amber-600 cursor-pointer"
+                    />
+                  </label>
                 </div>
               </div>
 
@@ -1512,6 +1529,20 @@ export const AdminControlView: React.FC<AdminControlViewProps> = ({
                       checked={staffPerms.canViewReports}
                       onChange={() => handleTogglePerm('canViewReports')}
                       className="w-4 h-4 mt-0.5 accent-emerald-600 cursor-pointer"
+                    />
+                  </label>
+
+                  {/* canAccessAccounts */}
+                  <label className="flex items-start justify-between gap-2 p-2 rounded hover:bg-slate-50 cursor-pointer border border-transparent hover:border-slate-200 transition">
+                    <div>
+                      <div className="font-bold text-cyan-800">একাউন্ট ম্যানেজার (Accounts & Transfer)</div>
+                      <div className="text-[11px] text-slate-500">ব্যালেন্স দেখা ও ফান্ড ট্রান্সফার করা (ডিলিট/এডিট এডমিন দ্বারা)</div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={staffPerms.canAccessAccounts !== false}
+                      onChange={() => handleTogglePerm('canAccessAccounts')}
+                      className="w-4 h-4 mt-0.5 accent-cyan-700 cursor-pointer"
                     />
                   </label>
                 </div>

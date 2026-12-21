@@ -23,6 +23,8 @@ import {
   X,
   Megaphone,
   MessageSquare,
+  Wallet,
+  ClipboardList,
 } from 'lucide-react';
 
 interface HeaderToolbarProps {
@@ -65,10 +67,12 @@ export const HeaderToolbar: React.FC<HeaderToolbarProps> = ({
   const allNavItems: NavItem[] = [
     { id: 'dashboard', label: 'Dashboard', bangla: 'ড্যাশবোর্ড', icon: LayoutDashboard },
     { id: 'order', label: 'Order / Invoice', bangla: 'নতুন বিল ও বিক্রয়', icon: FileText, highlight: true },
+    { id: 'rough_challan', label: 'Rough Challan', bangla: 'রাফ চালান', icon: ClipboardList, highlight: true, permissionKey: 'canAccessRoughChallan' },
     { id: 'stock_inventory', label: 'Stock & Challan', bangla: 'স্টক ও চালান ডেলিভারি', icon: Truck, highlight: true, permissionKey: 'canAccessStock' },
     { id: 'customer', label: 'Customer', bangla: 'গ্রাহক তালিকা', icon: Users, permissionKey: 'canManageCustomers' },
     { id: 'products', label: 'Products', bangla: 'পণ্য ও স্টক', icon: Package, permissionKey: 'canManageProducts' },
     { id: 'payment', label: 'Pay Receipt', bangla: 'টাকা জমা', icon: Receipt, permissionKey: 'canRecordPayment' },
+    { id: 'account_manager', label: 'Account Manager', bangla: 'একাউন্ট ম্যানেজার', icon: Wallet, highlight: true, permissionKey: 'canAccessAccounts' },
     { id: 'due_list', label: 'Due List', bangla: 'বাকির তালিকা', icon: AlertCircle },
     { id: 'income_expend', label: 'Income Expend', bangla: 'আয়-ব্যয়', icon: TrendingUp, permissionKey: 'canManageExpenses' },
     { id: 'sales_report', label: 'Sales Report', bangla: 'রিপোর্ট ইঞ্জিন', icon: BarChart3, permissionKey: 'canViewReports' },

@@ -85,6 +85,24 @@ service cloud.firestore {
       allow get, create, update, delete: if isValidId(logId);
     }
 
+    // Account Manager Accounts
+    match /accounts/{accountId} {
+      allow list: if true;
+      allow get, create, update, delete: if isValidId(accountId);
+    }
+
+    // Account Transfers, Deposits & Withdrawals
+    match /accountMovements/{movementId} {
+      allow list: if true;
+      allow get, create, update, delete: if isValidId(movementId);
+    }
+
+    // Rough Challans (non-stock)
+    match /roughChallans/{challanId} {
+      allow list: if true;
+      allow get, create, update, delete: if isValidId(challanId);
+    }
+
     // Connection testing
     match /test/{docId} {
       allow list: if true;

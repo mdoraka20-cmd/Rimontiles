@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Txn } from '../types';
+import { AccountItem, Txn } from '../types';
 import { StorageService } from '../services/storage';
 import { formatMoney, parseNum, getTodayLocalDateStr } from '../utils/numberWords';
-import { TrendingUp, Trash2, Plus, Check } from 'lucide-react';
+import { TrendingUp, Trash2, Check } from 'lucide-react';
 
 interface IncomeExpenseViewProps {
   txns: Txn[];
+  accounts?: AccountItem[];
   onSaveTxn: (t: Txn) => void;
   onDeleteTxn: (id: number) => void;
   currentUser?: any;
@@ -14,6 +15,7 @@ interface IncomeExpenseViewProps {
 
 export const IncomeExpenseView: React.FC<IncomeExpenseViewProps> = ({
   txns,
+  accounts: propAccounts,
   onSaveTxn,
   onDeleteTxn,
   currentUser,
@@ -23,7 +25,9 @@ export const IncomeExpenseView: React.FC<IncomeExpenseViewProps> = ({
   const [isIncome, setIsIncome] = useState<boolean>(false);
   const [head, setHead] = useState<string>('');
   const [amount, setAmount] = useState<string>('');
+  const [accountId, setAccountId] = useState<string>('acc_cash');
   const [selectedTxn, setSelectedTxn] = useState<Txn | null>(null);
+  const availableAccounts = propAccounts && propAccounts.length > 0 ? propAccounts : StorageService.getAccounts();
 
   useEffect(() => {
     if (selectedTxn) {
@@ -54,6 +58,7 @@ export const IncomeExpenseView: React.FC<IncomeExpenseViewProps> = ({
       isIncome,
       head: head.trim() || (isIncome ? 'বিবিধ আয়' : 'দৈনিক খরচ'),
       amount: amtVal,
+      accountId: accountId || 'acc_cash',
     };
 
     onSaveTxn(t);
@@ -116,6 +121,21 @@ export const IncomeExpenseView: React.FC<IncomeExpenseViewProps> = ({
               className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 font-mono font-bold text-slate-900"
             />
           </div>
+
+          <div className="space-y-1 sm:col-span-2">
+            <label className="block text-slate-700 font-semibold">একাউন্ট (Account) :</label>
+            <select
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 font-semibold text-slate-800"
+            >
+              {availableAccounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>
+                  {acc.name}{acc.holderName ? ` — ${acc.holderName}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
@@ -143,6 +163,7 @@ export const IncomeExpenseView: React.FC<IncomeExpenseViewProps> = ({
                 <th className="p-2 text-center w-14">ID</th>
                 <th className="p-2 w-28">তারিখ</th>
                 <th className="p-2 w-28 text-center">ধরন (Type)</th>
+                <th className="p-2">একাউন্ট</th>
                 <th className="p-2">বিবরণ (Head)</th>
                 <th className="p-2 text-right w-28">পরিমাণ (৳)</th>
                 <th className="p-2 text-center w-16">মুছুন</th>
@@ -151,6 +172,7 @@ export const IncomeExpenseView: React.FC<IncomeExpenseViewProps> = ({
             <tbody className="divide-y divide-slate-100">
               {txns.map((t) => {
                 const isSelected = selectedTxn?.id === t.id;
+                const accObj = availableAccounts.find((a) => a.id === (t.accountId || 'acc_cash'));
                 return (
                   <tr
                     key={t.id}
@@ -171,6 +193,9 @@ export const IncomeExpenseView: React.FC<IncomeExpenseViewProps> = ({
                       >
                         {t.isIncome ? 'Income (আয়)' : 'Expense (খরচ)'}
                       </span>
+                    </td>
+                    <td className="p-2 text-slate-700 font-semibold">
+                      {accObj?.name || 'Cash (ক্যাশ)'}
                     </td>
                     <td className="p-2 font-medium text-slate-900">{t.head}</td>
                     <td
@@ -205,7 +230,7 @@ export const IncomeExpenseView: React.FC<IncomeExpenseViewProps> = ({
               })}
               {txns.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-6 text-center text-slate-400">
+                  <td colSpan={7} className="p-6 text-center text-slate-400">
                     কোনো আয়-ব্যয়ের রেকর্ড নেই
                   </td>
                 </tr>

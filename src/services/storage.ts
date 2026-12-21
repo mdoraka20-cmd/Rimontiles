@@ -17,9 +17,13 @@ import {
   ContactsInfo,
   SmsGatewaySettings,
   SmsLog,
+  AccountItem,
+  AccountMovement,
+  RoughChallan,
 } from '../types';
 import { getTodayLocalDateStr } from '../utils/numberWords';
 import { DEFAULT_SMS_TEMPLATES } from '../utils/smsUtils';
+import { defaultAccounts } from '../utils/accountUtils';
 
 const STORAGE_KEYS = {
   PRODUCTS: 'tiles_billing_products_v2',
@@ -42,6 +46,9 @@ const STORAGE_KEYS = {
   CONTACTS: 'tiles_billing_contacts_v2',
   SMS_LOGS: 'tiles_billing_sms_logs_v2',
   SMS_SETTINGS: 'tiles_billing_sms_settings_v2',
+  ACCOUNTS: 'tiles_billing_accounts_v2',
+  ACCOUNT_MOVEMENTS: 'tiles_billing_account_movements_v2',
+  ROUGH_CHALLANS: 'tiles_billing_rough_challans_v2',
 };
 
 export const defaultPaymentMethods: string[] = ['Cash', 'Bank', 'Bkash'];
@@ -110,6 +117,8 @@ export const defaultStaffPermissions: StaffPermissions = {
   canBackupData: false,
   canSendSms: true,
   canManageSmsSettings: false,
+  canAccessAccounts: true,
+  canAccessRoughChallan: true,
 };
 
 export const defaultShopConfig: ShopConfig = {
@@ -723,6 +732,66 @@ export class StorageService {
 
   static saveSmsLogs(logs: SmsLog[]) {
     localStorage.setItem(STORAGE_KEYS.SMS_LOGS, JSON.stringify(logs));
+  }
+
+  // Account Manager: Accounts & Fund Movements
+  static mergeWithDefaultAccounts(list: AccountItem[]): AccountItem[] {
+    const byId = new Map<string, AccountItem>();
+    defaultAccounts.forEach((acc) => byId.set(acc.id, { ...acc }));
+    list.forEach((acc) => {
+      if (acc && acc.id) {
+        const base = byId.get(acc.id);
+        byId.set(acc.id, base ? { ...base, ...acc, isSystem: base.isSystem } : acc);
+      }
+    });
+    return Array.from(byId.values());
+  }
+
+  static getAccounts(): AccountItem[] {
+    try {
+      const data = localStorage.getItem(STORAGE_KEYS.ACCOUNTS);
+      if (data) {
+        const parsed = JSON.parse(data);
+        if (Array.isArray(parsed)) {
+          return this.mergeWithDefaultAccounts(parsed);
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return defaultAccounts.map((a) => ({ ...a }));
+  }
+
+  static saveAccounts(accounts: AccountItem[]) {
+    const merged = this.mergeWithDefaultAccounts(accounts);
+    localStorage.setItem(STORAGE_KEYS.ACCOUNTS, JSON.stringify(merged));
+  }
+
+  static getAccountMovements(): AccountMovement[] {
+    try {
+      const data = localStorage.getItem(STORAGE_KEYS.ACCOUNT_MOVEMENTS);
+      return data ? JSON.parse(data) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  static saveAccountMovements(movements: AccountMovement[]) {
+    localStorage.setItem(STORAGE_KEYS.ACCOUNT_MOVEMENTS, JSON.stringify(movements));
+  }
+
+  // Rough Challans (Non-stock estimates)
+  static getRoughChallans(): RoughChallan[] {
+    try {
+      const data = localStorage.getItem(STORAGE_KEYS.ROUGH_CHALLANS);
+      return data ? JSON.parse(data) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  static saveRoughChallans(challans: RoughChallan[]) {
+    localStorage.setItem(STORAGE_KEYS.ROUGH_CHALLANS, JSON.stringify(challans));
   }
 
   // Categories Master Management
@@ -1390,6 +1459,26 @@ export class StorageService {
     return logs.length === 0 ? 1 : Math.max(...logs.map((l) => l.id)) + 1;
   }
 
+  static nextAccountMovementId(): number {
+    const movements = this.getAccountMovements();
+    return movements.length === 0 ? 1 : Math.max(...movements.map((m) => m.id)) + 1;
+  }
+
+  static nextRoughChallanId(): number {
+    const challans = this.getRoughChallans();
+    return challans.length === 0 ? 1 : Math.max(...challans.map((c) => c.id)) + 1;
+  }
+
+  static generateRandomRoughNo(): string {
+    const existing = new Set(this.getRoughChallans().map((c) => c.roughNo));
+    for (let i = 0; i < 20; i++) {
+      const num = Math.floor(100000 + Math.random() * 900000);
+      const candidate = `RC-${num}`;
+      if (!existing.has(candidate)) return candidate;
+    }
+    return `RC-${Date.now().toString().slice(-6)}`;
+  }
+
   // Full export as JSON
   static exportAllAsJSON(): string {
     const data = {
@@ -1411,6 +1500,9 @@ export class StorageService {
       contactsInfo: this.getContactsInfo(),
       smsSettings: this.getSmsSettings(),
       smsLogs: this.getSmsLogs(),
+      accounts: this.getAccounts(),
+      accountMovements: this.getAccountMovements(),
+      roughChallans: this.getRoughChallans(),
       exportedAt: new Date().toISOString(),
     };
     return JSON.stringify(data, null, 2);
@@ -1438,6 +1530,9 @@ export class StorageService {
       if (data.contactsInfo) this.saveContactsInfo(data.contactsInfo);
       if (data.smsSettings) this.saveSmsSettings(data.smsSettings);
       if (Array.isArray(data.smsLogs)) this.saveSmsLogs(data.smsLogs);
+      if (Array.isArray(data.accounts)) this.saveAccounts(data.accounts);
+      if (Array.isArray(data.accountMovements)) this.saveAccountMovements(data.accountMovements);
+      if (Array.isArray(data.roughChallans)) this.saveRoughChallans(data.roughChallans);
       return true;
     } catch (e) {
       console.error('Import failed', e);
@@ -1457,6 +1552,9 @@ export class StorageService {
     if (wipeAll || targets.includes('products')) this.saveProducts([]);
     if (wipeAll || targets.includes('dealers')) this.saveDealers([]);
     if (wipeAll || targets.includes('smsLogs')) this.saveSmsLogs([]);
+    if (wipeAll || targets.includes('accounts')) this.saveAccounts(defaultAccounts.map((a) => ({ ...a })));
+    if (wipeAll || targets.includes('accountMovements')) this.saveAccountMovements([]);
+    if (wipeAll || targets.includes('roughChallans')) this.saveRoughChallans([]);
   }
 
   // Reset to default sample data (preserves existing user accounts & login passwords)
@@ -1473,5 +1571,8 @@ export class StorageService {
     }
     this.saveStockInRecords(initialStockIns);
     this.saveDeliveryChallans(initialDeliveries);
+    this.saveAccounts(defaultAccounts.map((a) => ({ ...a })));
+    this.saveAccountMovements([]);
+    this.saveRoughChallans([]);
   }
 }

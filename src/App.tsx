@@ -1,5 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { ActiveTab, AppUser, ContactsInfo, Customer, DealerDeal, DeliveryChallan, Invoice, NoticeBanner, Payment, Product, ShopConfig, SmsComposeRequest, SmsGatewaySettings, SmsLog, StockInRecord, Txn, StaffPermissions } from './types';
+import {
+  AccountItem,
+  AccountMovement,
+  ActiveTab,
+  AppUser,
+  ContactsInfo,
+  Customer,
+  DealerDeal,
+  DeliveryChallan,
+  Invoice,
+  NoticeBanner,
+  Payment,
+  Product,
+  RoughChallan,
+  ShopConfig,
+  SmsComposeRequest,
+  SmsGatewaySettings,
+  SmsLog,
+  StockInRecord,
+  Txn,
+  StaffPermissions,
+} from './types';
 import { StorageService } from './services/storage';
 import { HeaderToolbar } from './components/HeaderToolbar';
 import { DashboardView } from './components/DashboardView';
@@ -12,6 +33,8 @@ import { PayReceiptView } from './components/PayReceiptView';
 import { DueListView } from './components/DueListView';
 import { IncomeExpenseView } from './components/IncomeExpenseView';
 import { SalesReportView } from './components/SalesReportView';
+import { AccountManagerView } from './components/AccountManagerView';
+import { RoughChallanView } from './components/RoughChallanView';
 import { SmsCenterView } from './components/SmsCenterView';
 import { SmsComposerModal } from './components/SmsComposerModal';
 import { SettingsView } from './components/SettingsView';
@@ -22,7 +45,6 @@ import { PrintModal } from './components/PrintModal';
 import { LoginModal } from './components/LoginModal';
 import { LoginPage } from './components/LoginPage';
 import { AdminAuthModal } from './components/AdminAuthModal';
-import { formatDateBangla } from './utils/numberWords';
 import { FirestoreSyncService } from './services/firestoreSync';
 
 export default function App() {
@@ -88,6 +110,13 @@ export default function App() {
   const [contactsInfo, setContactsInfo] = useState<ContactsInfo>(() => StorageService.getContactsInfo());
   const [smsLogs, setSmsLogs] = useState<SmsLog[]>(() => StorageService.getSmsLogs());
   const [smsSettings, setSmsSettings] = useState<SmsGatewaySettings>(() => StorageService.getSmsSettings());
+  const [accounts, setAccounts] = useState<AccountItem[]>(() => StorageService.getAccounts());
+  const [accountMovements, setAccountMovements] = useState<AccountMovement[]>(() =>
+    StorageService.getAccountMovements()
+  );
+  const [roughChallans, setRoughChallans] = useState<RoughChallan[]>(() =>
+    StorageService.getRoughChallans()
+  );
   const [smsComposerState, setSmsComposerState] = useState<{
     isOpen: boolean;
     request: SmsComposeRequest | null;
@@ -103,12 +132,13 @@ export default function App() {
   // Print modal state
   const [printModal, setPrintModal] = useState<{
     isOpen: boolean;
-    type: 'invoice' | 'challan' | 'receipt' | 'report' | 'delivery_challan' | 'stock_in';
+    type: 'invoice' | 'challan' | 'receipt' | 'report' | 'delivery_challan' | 'stock_in' | 'rough_challan';
     invoice?: Invoice;
     payment?: Payment;
     reportData?: any;
     deliveryChallan?: DeliveryChallan;
     stockInRecord?: StockInRecord;
+    roughChallan?: RoughChallan;
   }>({
     isOpen: false,
     type: 'invoice',
@@ -198,6 +228,9 @@ export default function App() {
       onContactsUpdate: (newContacts) => setContactsInfo(newContacts),
       onSmsLogsUpdate: (newLogs) => setSmsLogs(newLogs),
       onSmsSettingsUpdate: (newSettings) => setSmsSettings(newSettings),
+      onAccountsUpdate: (newAccounts) => setAccounts(newAccounts),
+      onAccountMovementsUpdate: (newMovements) => setAccountMovements(newMovements),
+      onRoughChallansUpdate: (newRoughs) => setRoughChallans(newRoughs),
     });
 
     return () => clearInterval(interval);
@@ -217,6 +250,9 @@ export default function App() {
     setContactsInfo(StorageService.getContactsInfo());
     setSmsLogs(StorageService.getSmsLogs());
     setSmsSettings(StorageService.getSmsSettings());
+    setAccounts(StorageService.getAccounts());
+    setAccountMovements(StorageService.getAccountMovements());
+    setRoughChallans(StorageService.getRoughChallans());
     if (StorageService.isUserLoggedIn()) {
       setCurrentUser(StorageService.getCurrentUser());
     }
@@ -392,6 +428,78 @@ export default function App() {
     FirestoreSyncService.syncShop(updatedShop).catch(console.error);
   };
 
+  // Account Manager handlers
+  const handleSaveAccount = (account: AccountItem) => {
+    const current = StorageService.getAccounts();
+    const idx = current.findIndex((a) => a.id === account.id);
+    const updated = idx >= 0 ? current.map((a) => (a.id === account.id ? account : a)) : [...current, account];
+    const merged = StorageService.mergeWithDefaultAccounts(updated);
+    setAccounts(merged);
+    StorageService.saveAccounts(merged);
+    FirestoreSyncService.syncSaveAccount(account).catch(console.error);
+  };
+
+  const handleDeleteAccount = (id: string) => {
+    const target = StorageService.getAccounts().find((a) => a.id === id);
+    if (target?.isSystem) return;
+    const updated = StorageService.getAccounts().filter((a) => a.id !== id);
+    setAccounts(updated);
+    StorageService.saveAccounts(updated);
+    FirestoreSyncService.syncDeleteAccount(id).catch(console.error);
+  };
+
+  const handleSaveAccountMovement = (movement: AccountMovement) => {
+    const current = StorageService.getAccountMovements();
+    const idx = current.findIndex((m) => m.id === movement.id);
+    const updated =
+      idx >= 0 ? current.map((m) => (m.id === movement.id ? movement : m)) : [movement, ...current];
+    updated.sort((a, b) => b.id - a.id);
+    setAccountMovements(updated);
+    StorageService.saveAccountMovements(updated);
+    FirestoreSyncService.syncSaveAccountMovement(movement).catch(console.error);
+  };
+
+  const handleDeleteAccountMovement = (id: number) => {
+    const updated = StorageService.getAccountMovements().filter((m) => m.id !== id);
+    setAccountMovements(updated);
+    StorageService.saveAccountMovements(updated);
+    FirestoreSyncService.syncDeleteAccountMovement(id).catch(console.error);
+  };
+
+  const handleAddPaymentMethodFromAccount = (methodName: string) => {
+    const { updated, added } = StorageService.addPaymentMethod(methodName);
+    setPaymentMethods(updated);
+    if (added) {
+      FirestoreSyncService.syncMetadataLists(undefined, undefined, undefined, updated).catch(console.error);
+    }
+  };
+
+  // Rough Challan handlers (never touches product stock)
+  const handleSaveRoughChallan = (challan: RoughChallan, printAfter?: boolean) => {
+    const current = StorageService.getRoughChallans();
+    const idx = current.findIndex((c) => c.id === challan.id);
+    const updated =
+      idx >= 0 ? current.map((c) => (c.id === challan.id ? challan : c)) : [challan, ...current];
+    updated.sort((a, b) => b.id - a.id);
+    setRoughChallans(updated);
+    StorageService.saveRoughChallans(updated);
+    FirestoreSyncService.syncSaveRoughChallan(challan).catch(console.error);
+    if (printAfter) {
+      setPrintModal({
+        isOpen: true,
+        type: 'rough_challan',
+        roughChallan: challan,
+      });
+    }
+  };
+
+  const handleDeleteRoughChallan = (id: number) => {
+    const updated = StorageService.getRoughChallans().filter((c) => c.id !== id);
+    setRoughChallans(updated);
+    StorageService.saveRoughChallans(updated);
+    FirestoreSyncService.syncDeleteRoughChallan(id).catch(console.error);
+  };
+
   // If not logged in, show the dedicated separate Login Page
   if (!isAuthenticated) {
     return <LoginPage shop={shop} users={users} onLoginSuccess={handleLoginSuccess} />;
@@ -404,10 +512,12 @@ export default function App() {
         setActiveTab('dashboard');
         return;
       }
+      if (tab === 'rough_challan' && staffPermissions.canAccessRoughChallan === false) return;
       if (tab === 'stock_inventory' && staffPermissions.canAccessStock === false) return;
       if (tab === 'customer' && staffPermissions.canManageCustomers === false) return;
       if (tab === 'products' && staffPermissions.canManageProducts === false) return;
       if (tab === 'payment' && staffPermissions.canRecordPayment === false) return;
+      if (tab === 'account_manager' && staffPermissions.canAccessAccounts === false) return;
       if (tab === 'income_expend' && staffPermissions.canManageExpenses === false) return;
       if (tab === 'sales_report' && staffPermissions.canViewReports === false) return;
       if (tab === 'sms_center' && staffPermissions.canSendSms === false) return;
@@ -484,6 +594,32 @@ export default function App() {
             onNavigateToStock={() => setActiveTab('stock_inventory')}
             onRequireAdminAuth={requestAdminAction}
             onOpenSmsComposer={(req) => setSmsComposerState({ isOpen: true, request: req })}
+          />
+        )}
+
+        {activeTab === 'rough_challan' && (
+          <RoughChallanView
+            products={products}
+            customers={customers}
+            roughChallans={roughChallans}
+            currentUser={currentUser}
+            onSaveRoughChallan={handleSaveRoughChallan}
+            onDeleteRoughChallan={handleDeleteRoughChallan}
+            onPrintRoughChallan={(ch) =>
+              setPrintModal({
+                isOpen: true,
+                type: 'rough_challan',
+                roughChallan: ch,
+              })
+            }
+            onPrintReport={(reportData) =>
+              setPrintModal({
+                isOpen: true,
+                type: 'report',
+                reportData,
+              })
+            }
+            onRequireAdminAuth={requestAdminAction}
           />
         )}
 
@@ -565,9 +701,36 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'account_manager' && (
+          <AccountManagerView
+            accounts={accounts}
+            movements={accountMovements}
+            invoices={invoices}
+            payments={payments}
+            txns={txns}
+            paymentMethods={paymentMethods}
+            currentUser={currentUser}
+            onSaveAccount={handleSaveAccount}
+            onDeleteAccount={handleDeleteAccount}
+            onSaveMovement={handleSaveAccountMovement}
+            onDeleteMovement={handleDeleteAccountMovement}
+            onDeleteTxn={handleDeleteTxn}
+            onAddPaymentMethod={handleAddPaymentMethodFromAccount}
+            onPrintReport={(reportData) =>
+              setPrintModal({
+                isOpen: true,
+                type: 'report',
+                reportData,
+              })
+            }
+            onRequireAdminAuth={requestAdminAction}
+          />
+        )}
+
         {activeTab === 'income_expend' && (
           <IncomeExpenseView
             txns={txns}
+            accounts={accounts}
             currentUser={currentUser}
             onSaveTxn={handleSaveTxn}
             onDeleteTxn={handleDeleteTxn}
@@ -719,10 +882,12 @@ export default function App() {
               if (
                 activeTab === 'admin_control' ||
                 activeTab === 'data_backup' ||
+                (activeTab === 'rough_challan' && latestPerms.canAccessRoughChallan === false) ||
                 (activeTab === 'stock_inventory' && latestPerms.canAccessStock === false) ||
                 (activeTab === 'customer' && latestPerms.canManageCustomers === false) ||
                 (activeTab === 'products' && latestPerms.canManageProducts === false) ||
                 (activeTab === 'payment' && latestPerms.canRecordPayment === false) ||
+                (activeTab === 'account_manager' && latestPerms.canAccessAccounts === false) ||
                 (activeTab === 'income_expend' && latestPerms.canManageExpenses === false) ||
                 (activeTab === 'sales_report' && latestPerms.canViewReports === false) ||
                 (activeTab === 'sms_center' && latestPerms.canSendSms === false) ||
@@ -755,6 +920,7 @@ export default function App() {
           reportData={printModal.reportData}
           deliveryChallan={printModal.deliveryChallan}
           stockInRecord={printModal.stockInRecord}
+          roughChallan={printModal.roughChallan}
           shop={shop}
           onClose={() => setPrintModal({ isOpen: false, type: 'invoice' })}
         />

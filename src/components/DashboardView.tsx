@@ -25,6 +25,9 @@ import {
   MessageCircle,
   Building2,
   X,
+  Search,
+  Wallet,
+  ClipboardList,
 } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -55,8 +58,50 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenLoginModal,
 }) => {
   const [showContactsModal, setShowContactsModal] = useState(false);
+  const [stockSearchQuery, setStockSearchQuery] = useState('');
+  const [showAllStockPreview, setShowAllStockPreview] = useState(false);
   const resolvedContacts = contactsInfo || defaultContactsInfo;
   const today = getTodayLocalDateStr();
+
+  const stockSearchResults = React.useMemo(() => {
+    const q = stockSearchQuery.trim().toLowerCase();
+    if (!q && !showAllStockPreview) return [];
+    const list = q
+      ? products.filter((p) => {
+          const codeMatch = (p.code || '').toLowerCase().includes(q);
+          const nameMatch = (p.name || '').toLowerCase().includes(q);
+          const catMatch = (p.category || '').toLowerCase().includes(q);
+          const vendorMatch = (p.vendor || '').toLowerCase().includes(q);
+          const sizeMatch = p.w && p.h ? `${p.w}x${p.h}`.toLowerCase().includes(q) : false;
+          const idMatch = String(p.id).includes(q);
+          return codeMatch || nameMatch || catMatch || vendorMatch || sizeMatch || idMatch;
+        })
+      : products;
+    // Prioritize exact code matches first
+    if (q) {
+      return [...list]
+        .sort((a, b) => {
+          const aExact = (a.code || '').toLowerCase() === q ? 0 : (a.code || '').toLowerCase().startsWith(q) ? 1 : 2;
+          const bExact = (b.code || '').toLowerCase() === q ? 0 : (b.code || '').toLowerCase().startsWith(q) ? 1 : 2;
+          return aExact - bExact;
+        })
+        .slice(0, 30);
+    }
+    return list.slice(0, 20);
+  }, [products, stockSearchQuery, showAllStockPreview]);
+
+  const stockHealthCounts = React.useMemo(() => {
+    let available = 0;
+    let low = 0;
+    let out = 0;
+    products.forEach((p) => {
+      const avail = StorageService.getAvailableProductStock(p);
+      if (!avail.hasStock) out++;
+      else if ((p.isTile && avail.stockBox <= 10) || (!p.isTile && avail.totalPieces <= 5)) low++;
+      else available++;
+    });
+    return { available, low, out };
+  }, [products]);
 
   // Daily invoices
   const todayInvoices = invoices.filter((inv) => (inv.date || '').startsWith(today));
@@ -261,6 +306,162 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <FileSpreadsheet className="w-3.5 h-3.5" />
             রিপোর্ট ও খতিয়ান
           </button>
+          <button
+            onClick={() => onNavigate('account_manager')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-cyan-700 hover:bg-cyan-600 text-white rounded text-xs font-semibold transition cursor-pointer shadow-xs"
+          >
+            <Wallet className="w-3.5 h-3.5" />
+            একাউন্ট ম্যানেজার
+          </button>
+          <button
+            onClick={() => onNavigate('rough_challan')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded text-xs font-semibold transition cursor-pointer shadow-xs"
+          >
+            <ClipboardList className="w-3.5 h-3.5" />
+            রাফ চালান
+          </button>
+        </div>
+      </div>
+
+      {/* Quick Stock Lookup by Code */}
+      <div className="bg-white border border-slate-300 rounded-lg shadow-2xs overflow-hidden">
+        <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Package className="w-4 h-4 text-emerald-700" />
+            <h4 className="font-bold text-slate-800 text-sm">
+              কোড দিয়ে স্টক সার্চ (Quick Stock Lookup)
+            </h4>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+            <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono">
+              পর্যাপ্ত: {stockHealthCounts.available}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-mono">
+              কম স্টক: {stockHealthCounts.low}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 font-mono">
+              স্টক শেষ: {stockHealthCounts.out}
+            </span>
+          </div>
+        </div>
+
+        <div className="p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2" />
+              <input
+                type="text"
+                value={stockSearchQuery}
+                onChange={(e) => setStockSearchQuery(e.target.value)}
+                placeholder="পণ্যের কোড, নাম, সাইজ বা কোম্পানি লিখে লাইভ স্টক দেখুন (যেমন: PC-51, FL-204, 24x24)..."
+                className="w-full bg-white border border-slate-300 focus:border-emerald-600 rounded-md pl-9 pr-8 py-1.5 text-xs text-slate-900 font-medium outline-hidden"
+              />
+              {stockSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setStockSearchQuery('')}
+                  className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  title="সার্চ মুছুন"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAllStockPreview((v) => !v)}
+              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-md text-xs font-bold cursor-pointer whitespace-nowrap"
+            >
+              {showAllStockPreview ? 'তালিকা লুকান' : 'সব স্টক প্রিভিউ'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('stock_inventory')}
+              className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-md text-xs font-bold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              স্টক ও চালান <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {(stockSearchQuery.trim() || showAllStockPreview) && (
+            <div className="overflow-x-auto border border-slate-200 rounded-md max-h-[300px]">
+              <table className="w-full min-w-[680px] text-xs text-left border-collapse">
+                <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 sticky top-0">
+                  <tr>
+                    <th className="p-2 w-32">কোড (Code)</th>
+                    <th className="p-2">পণ্যের নাম ও ব্র্যান্ড</th>
+                    <th className="p-2 text-center w-24">সাইজ / প্যাক</th>
+                    <th className="p-2 text-center w-20">Box</th>
+                    <th className="p-2 text-center w-20">Piece</th>
+                    <th className="p-2 text-right w-24">SFT</th>
+                    <th className="p-2 text-right w-24">বিক্রয় দর</th>
+                    <th className="p-2 text-center w-24">অবস্থা</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {stockSearchResults.map((p) => {
+                    const avail = StorageService.getAvailableProductStock(p);
+                    const isOut = !avail.hasStock;
+                    const isLow =
+                      avail.hasStock &&
+                      ((p.isTile && avail.stockBox <= 10) || (!p.isTile && avail.totalPieces <= 5));
+                    return (
+                      <tr key={p.id} className="hover:bg-slate-50 transition">
+                        <td className="p-2 font-mono font-bold text-emerald-900">
+                          {p.code || `#${p.id}`}
+                        </td>
+                        <td className="p-2">
+                          <div className="font-semibold text-slate-900">{p.name}</div>
+                          <div className="text-[10px] text-slate-500">
+                            {p.category}
+                            {p.vendor ? ` • ${p.vendor}` : ''}
+                            {p.grade ? ` • Grade ${p.grade}` : ''}
+                          </div>
+                        </td>
+                        <td className="p-2 text-center font-mono text-[11px] text-slate-600">
+                          {p.isTile ? `${p.w}x${p.h}" (${p.qtyPack} Pcs)` : 'Piece Unit'}
+                        </td>
+                        <td className="p-2 text-center font-mono tabular-nums font-bold text-slate-900">
+                          {avail.stockBox}
+                        </td>
+                        <td className="p-2 text-center font-mono tabular-nums font-bold text-slate-900">
+                          {avail.stockPiece}
+                        </td>
+                        <td className="p-2 text-right font-mono tabular-nums font-bold text-blue-800">
+                          {p.isTile ? avail.stockSft.toFixed(2) : '—'}
+                        </td>
+                        <td className="p-2 text-right font-mono tabular-nums font-semibold text-slate-800">
+                          ৳ {formatMoney(p.price || p.rate)}
+                        </td>
+                        <td className="p-2 text-center">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                              isOut
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : isLow
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            }`}
+                          >
+                            {isOut ? 'স্টক শেষ' : isLow ? 'কম স্টক' : 'স্টক আছে'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {stockSearchResults.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="p-5 text-center text-slate-400">
+                        "{stockSearchQuery}" কোড বা নামে কোনো পণ্য পাওয়া যায়নি
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
 

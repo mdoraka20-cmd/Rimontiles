@@ -86,6 +86,7 @@ export interface Txn {
   isIncome: boolean;
   head: string;
   amount: number;
+  accountId?: string;
 }
 
 export interface ShopConfig {
@@ -134,6 +135,8 @@ export interface StaffPermissions {
   canBackupData: boolean;          // ডাটা ব্যাকআপ
   canSendSms?: boolean;            // গ্রাহককে SMS পাঠানো
   canManageSmsSettings?: boolean;  // SMS গেটওয়ে ও টেমপ্লেট সেটিংস
+  canAccessAccounts?: boolean;     // একাউন্ট ম্যানেজার দেখা ও ট্রান্সফার
+  canAccessRoughChallan?: boolean; // রাফ চালান তৈরি ও প্রিন্ট
 }
 
 export interface NoticeBanner {
@@ -210,10 +213,12 @@ export interface DeliveryChallan {
 export type ActiveTab =
   | 'dashboard'
   | 'order'
+  | 'rough_challan'
   | 'stock_inventory'
   | 'customer'
   | 'products'
   | 'payment'
+  | 'account_manager'
   | 'due_list'
   | 'income_expend'
   | 'sales_report'
@@ -304,5 +309,70 @@ export interface SmsComposeRequest {
   triggerType: SmsTriggerType;
   recipients: SmsRecipientPayload[];
   title?: string;
+}
+
+// ================= ACCOUNT MANAGER TYPES =================
+export type AccountType = 'cash' | 'bank' | 'mobile_banking' | 'owner' | 'other';
+
+export interface AccountItem {
+  id: string;
+  name: string;
+  type: AccountType;
+  holderName?: string;
+  accountNumber?: string;
+  linkedMethod?: string;
+  openingBalance: number;
+  note?: string;
+  isSystem?: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export type AccountMovementType = 'transfer' | 'deposit' | 'withdraw';
+
+export interface AccountMovement {
+  id: number;
+  date: string; // YYYY-MM-DD HH:mm:ss
+  type: AccountMovementType;
+  fromAccountId?: string;
+  fromAccountName?: string;
+  toAccountId?: string;
+  toAccountName?: string;
+  amount: number;
+  reference?: string;
+  note?: string;
+  createdBy: string;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+// ================= ROUGH CHALLAN TYPES =================
+export interface RoughChallanItem {
+  productId: number;
+  code: string;
+  name: string;
+  dim: string;
+  box: number;
+  piece: number;
+  sft: number;
+  unit: number;
+  total: number;
+  isTile: boolean;
+}
+
+export interface RoughChallan {
+  id: number;
+  roughNo: string; // Random reference number e.g. "RC-482915"
+  date: string; // YYYY-MM-DD HH:mm:ss
+  custName: string;
+  phone?: string;
+  address?: string;
+  note?: string;
+  items: RoughChallanItem[];
+  totalBox: number;
+  totalPiece: number;
+  totalSft: number;
+  totalAmount: number;
+  createdBy: string;
 }
 
